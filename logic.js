@@ -50,4 +50,12 @@ function view(state,today){
   }
   return {items,carried};
 }
-if(typeof module!=='undefined') module.exports={TASKS,view,scheduled,todayKey,weekStart,addDays};
+// What was scheduled on one day and when each item got checked off
+function dayLog(state,k,today){
+  if(k<state.start || k>today) return [];
+  return scheduled(state,k).map(task=>{
+    const on=state.done[k+'|'+task];
+    return {task,done:!!on,late:!!on && on>k ? on : null};
+  });
+}
+if(typeof module!=='undefined') module.exports={dayLog,TASKS,view,scheduled,todayKey,weekStart,addDays};

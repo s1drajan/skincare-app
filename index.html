@@ -31,6 +31,16 @@ details{margin-top:28px;background:var(--card);border-radius:14px;padding:14px}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0 14px}
 button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:10px 0;font:inherit;font-size:13px}
 button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+.month{display:flex;align-items:center;justify-content:space-between;margin:10px 0}
+.month button{width:44px}
+.grid{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center}
+.grid>span{color:var(--mute);font-size:12px}
+.grid button{min-height:48px;padding:4px 0}
+.grid button small{font-size:10px;color:var(--ink)}
+.grid button:disabled{opacity:.35}
+.grid button.today{border:2px solid var(--acc)}
+.grid button.picked{outline:2px solid var(--ink)}
+#log p{margin:6px 0;font-size:14px}
 </style>
 </head>
 <body>
@@ -38,6 +48,12 @@ button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:va
 <div class="sub" id="date"></div>
 <div class="bar"><div id="fill"></div></div>
 <main id="lists"></main>
+<details id="cal">
+  <summary>Progress calendar</summary>
+  <div class="month"><button id="prev" aria-label="Previous month">‹</button><strong id="month"></strong><button id="next" aria-label="Next month">›</button></div>
+  <div class="grid" id="grid"></div>
+  <div id="log"></div>
+</details>
 <details>
   <summary>Choose your active nights</summary>
   <p>Retinol</p><div class="days" data-task="retinol"></div>
@@ -79,6 +95,42 @@ function render(){
   section('This morning',v.items.filter(i=>TASKS[i.task].slot==='am'),today);
   section('Tonight',v.items.filter(i=>TASKS[i.task].slot==='pm'),today);
   renderDays(today);
+  renderCalendar(today);
+}
+let shown=null, picked=null; // month being viewed as YYYY-MM, and the tapped day
+function shiftMonth(n){
+  const [y,m]=(shown||todayKey().slice(0,7)).split('-').map(Number);
+  shown=key(new Date(y,m-1+n,1,12)).slice(0,7); picked=null; render();
+}
+prev.onclick=()=>shiftMonth(-1);
+next.onclick=()=>shiftMonth(1);
+function renderCalendar(today){
+  const ym=shown||today.slice(0,7), first=ym+'-01';
+  month.textContent=dayName(first,{month:'long',year:'numeric'});
+  prev.disabled=ym<=state.start.slice(0,7);
+  next.disabled=ym>=today.slice(0,7);
+  grid.textContent='';
+  for(const d of ['Mo','Tu','We','Th','Fr','Sa','Su']) grid.append(el('span',{textContent:d}));
+  for(let i=(new Date(first+'T12:00').getDay()+6)%7;i>0;i--) grid.append(el('span'));
+  for(let k=first;k.startsWith(ym);k=addDays(k,1)){
+    const items=dayLog(state,k,today), done=items.filter(i=>i.done).length;
+    const b=el('button',{textContent:Number(k.slice(8)),disabled:!items.length,className:[k===today?'today':'',k===picked?'picked':''].join(' ')});
+    if(items.length){
+      const pct=100*done/items.length;
+      b.style.background=`linear-gradient(to top,color-mix(in srgb,var(--acc) 45%,transparent) ${pct}%,transparent ${pct}%)`;
+      b.append(el('small',{textContent:done+'/'+items.length}));
+    }
+    b.onclick=()=>{ picked=k; render(); };
+    grid.append(b);
+  }
+  log.textContent='';
+  if(picked){
+    log.append(el('p',{textContent:dayName(picked,{weekday:'long',month:'long',day:'numeric'})}));
+    for(const i of dayLog(state,picked,today)){
+      const t=TASKS[i.task];
+      log.append(el('p',{textContent:(i.done?'✅ ':'⬜ ')+t.name+(t.slot==='am'?' (morning)':' (night)')+(i.late?', done '+dayName(i.late,{weekday:'long'}):'')}));
+    }
+  } else log.append(el('p',{textContent:'Tap a day to see what you did.'}));
 }
 function currentPlan(){ return state.plans.at(-1) || {retinol:[1,4],pan:[2,5]}; }
 function renderDays(today){
