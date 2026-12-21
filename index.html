@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Skincare">
+<meta name="theme-color" content="#2f6f62">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>Skincare</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--ink:#1d2b27;--mute:#6b7a75;--acc:#2f6f62;--warn:#a4581c;--line:#e3e8e4}
+@media (prefers-color-scheme:dark){:root{--bg:#121816;--card:#1c2421;--ink:#e8efec;--mute:#93a39d;--acc:#6fc2ae;--warn:#e3a15f;--line:#2b3632}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px -apple-system,system-ui,sans-serif;padding:calc(20px + env(safe-area-inset-top)) 16px calc(40px + env(safe-area-inset-bottom));max-width:520px;margin:auto}
+h1{margin:0;font-size:28px}
+.sub{color:var(--mute);margin:4px 0 14px}
+.bar{height:8px;background:var(--line);border-radius:4px;overflow:hidden}
+.bar div{height:100%;background:var(--acc);transition:width .25s}
+h2{font-size:14px;color:var(--mute);margin:22px 0 8px}
+h2.late{color:var(--warn)}
+ul{list-style:none;margin:0;padding:0;background:var(--card);border-radius:14px;overflow:hidden}
+li+li{border-top:1px solid var(--line)}
+label{display:flex;gap:14px;align-items:center;padding:14px;min-height:56px}
+input[type=checkbox]{width:24px;height:24px;accent-color:var(--acc);flex:none}
+small{display:block;color:var(--mute);font-size:13px}
+.done span{text-decoration:line-through;color:var(--mute)}
+.locked{opacity:.45}
+details{margin-top:28px;background:var(--card);border-radius:14px;padding:14px}
+.days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;margin:8px 0 14px}
+button{border:1px solid var(--line);background:none;color:var(--ink);border-radius:8px;padding:10px 0;font:inherit;font-size:13px}
+button[aria-pressed=true]{background:var(--acc);border-color:var(--acc);color:var(--card);font-weight:600}
+</style>
+</head>
+<body>
+<h1>Skincare</h1>
+<div class="sub" id="date"></div>
+<div class="bar"><div id="fill"></div></div>
+<main id="lists"></main>
+<details>
+  <summary>Choose your active nights</summary>
+  <p>Retinol</p><div class="days" data-task="retinol"></div>
+  <p>PanOxyl</p><div class="days" data-task="pan"></div>
+  <small>Changes apply from today. A night can only have one of the two.</small>
+</details>
+<script src="logic.js"></script>
+<script>
+const STORE='skincare-v1';
+let state;
+try{ state=JSON.parse(localStorage.getItem(STORE)); }catch(e){}
+state = state || {start:todayKey(),done:{},plans:[]};
+const save=()=>{ try{localStorage.setItem(STORE,JSON.stringify(state));}catch(e){alert('Could not save on this device');} };
+const dayName=(k,o)=>new Date(k+'T12:00').toLocaleDateString('en-US',o);
+const el=(tag,props={})=>Object.assign(document.createElement(tag),props);
+
+function section(title,list,today,late){
+  if(!list.length) return;
+  const ul=el('ul');
+  for(const i of list){
+    const box=el('input',{type:'checkbox',checked:i.done,disabled:!!i.locked});
+    box.onchange=()=>{ if(box.checked) state.done[i.id]=today; else delete state.done[i.id]; save(); render(); };
+    const text=el('span',{textContent:TASKS[i.task].name});
+    const note=[late?'From '+dayName(i.day,{weekday:'long'})+(TASKS[i.task].slot==='am'?' morning':' night'):'', i.locked||''].filter(Boolean).join(' · ');
+    if(note) text.append(el('small',{textContent:note}));
+    const label=el('label',{className:(i.done?'done':'')+(i.locked?' locked':'')});
+    label.append(box,text);
+    const li=el('li'); li.append(label); ul.append(li);
+  }
+  lists.append(el('h2',{textContent:title,className:late?'late':''}),ul);
+}
+function render(){
+  const today=todayKey(), v=view(state,today);
+  date.textContent=dayName(today,{weekday:'long',month:'long',day:'numeric'});
+  const all=[...v.carried,...v.items];
+  fill.style.width=(100*all.filter(i=>i.done).length/all.length)+'%';
+  lists.textContent='';
+  section('Carried over',v.carried,today,true);
+  section('This morning',v.items.filter(i=>TASKS[i.task].slot==='am'),today);
+  section('Tonight',v.items.filter(i=>TASKS[i.task].slot==='pm'),today);
+  renderDays(today);
+}
+function currentPlan(){ return state.plans.at(-1) || {retinol:[1,4],pan:[2,5]}; }
+function renderDays(today){
+  for(const box of document.querySelectorAll('.days')){
+    const task=box.dataset.task, other=task==='pan'?'retinol':'pan';
+    box.textContent='';
+    for(const d of [1,2,3,4,5,6,0]){
+      const b=el('button',{textContent:['Su','Mo','Tu','We','Th','Fr','Sa'][d]});
+      b.setAttribute('aria-pressed',currentPlan()[task].includes(d));
+      b.onclick=()=>{
+        const p=currentPlan(), next={from:today,retinol:[...p.retinol],pan:[...p.pan]};
+        if(next[task].includes(d)) next[task]=next[task].filter(x=>x!==d);
+        else { next[task].push(d); next[other]=next[other].filter(x=>x!==d); }
+        state.plans=state.plans.filter(e=>e.from!==today).concat(next);
+        save(); render();
+      };
+      box.append(b);
+    }
+  }
+}
+save(); render();
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden) render(); });
+setInterval(render,60000);
+if('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+navigator.storage?.persist?.();
+</script>
+</body>
+</html>
