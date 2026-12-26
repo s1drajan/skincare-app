@@ -1,5 +1,6 @@
 const TASKS = {
   cleanseAM:{name:'CeraVe foaming cleanser',slot:'am'},
+  panAM:{name:'PanOxyl 2% salicylic acid',slot:'am'},
   moistAM:{name:'Moisturizer',slot:'am'},
   sun:{name:'Sunscreen',slot:'am'},
   cleansePM:{name:'CeraVe foaming cleanser',slot:'pm'},
@@ -8,6 +9,7 @@ const TASKS = {
   moistPM:{name:'Moisturizer',slot:'pm'}
 };
 const DEFAULT_PLAN = {retinol:[1,4], pan:[2,5]}; // 0 = Sunday
+const PAN_AM_FROM = '2026-12-25'; // PanOxyl moved from some nights to every morning
 const pad = n => String(n).padStart(2,'0');
 const key = d => d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
 const parse = k => { const [y,m,d]=k.split('-').map(Number); return new Date(y,m-1,d,12); };
@@ -23,7 +25,11 @@ function planFor(state,k){
 }
 function scheduled(state,k){
   const dow=parse(k).getDay(), p=planFor(state,k);
-  return Object.keys(TASKS).filter(id => !TASKS[id].active || p[id].includes(dow));
+  return Object.keys(TASKS).filter(id => {
+    if(id==='panAM') return k>=PAN_AM_FROM;
+    if(id==='pan' && k>=PAN_AM_FROM) return false;
+    return !TASKS[id].active || p[id].includes(dow);
+  });
 }
 // done maps "scheduledDay|task" to the day it was checked off
 function view(state,today){
@@ -32,6 +38,7 @@ function view(state,today){
   const items=[], carried=[];
   for(let k=from;k<today;k=addDays(k,1))
     for(const task of scheduled(state,k)){
+      if(task==='pan' && today>=PAN_AM_FROM) continue; // old PanOxyl nights no longer carry
       const id=k+'|'+task, on=state.done[id];
       if(!on || on===today) carried.push({id,task,day:k,done:!!on});
     }
